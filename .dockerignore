@@ -1,0 +1,16 @@
+.git
+.env
+.venv
+secrets/
+.garde-fou-cache/
+__pycache__/
+*.pyc
+*.md
+caddy/
+scripts/
+compose.yaml
+Taskfile.yml
+mise.toml
+garde-fou.toml
+garde.lock
+lefthook.yml

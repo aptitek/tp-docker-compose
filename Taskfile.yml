@@ -1,0 +1,43 @@
+version: "3"
+
+tasks:
+  check:
+    desc: Run full Garde-fou static analysis and security gates
+    cmds:
+      - garde check --no-cache
+
+  check:staged:
+    desc: Run fast incremental check on staged Git changes
+    cmds:
+      - garde check --staged --format agent
+
+  init-secrets:
+    desc: Generate local placeholder secret file ignored by Git
+    cmds:
+      - bash scripts/init-secrets.sh
+
+  up:
+    desc: Build and start the hardened Compose stack
+    cmds:
+      - task: init-secrets
+      - docker compose up -d --build
+
+  down:
+    desc: Stop containers and networks while preserving named volumes
+    cmds:
+      - docker compose down
+
+  logs:
+    desc: Follow aggregated logs for all active services
+    cmds:
+      - docker compose logs -f
+
+  verify:
+    desc: Verify service health, Caddy routing, persistence, and DB isolation
+    cmds:
+      - bash scripts/verify-stack.sh
+
+  reset:
+    desc: Destroy containers, networks, and named volumes (destructive)
+    cmds:
+      - docker compose down -v --remove-orphans

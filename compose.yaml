@@ -1,0 +1,112 @@
+services:
+  caddy:
+    image: caddy:2.9.1-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CADDY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - edge_public
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aptispace/tp-docker-api:1.0.0
+    restart: unless-stopped
+    environment:
+      APP_ENV: "${APP_ENV:-production}"
+      APP_PORT: "${APP_PORT:-8000}"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: "${POSTGRES_DB:-app_prod}"
+      DB_CRED_FILE: /run/secrets/db_password
+      DATA_DB_PATH: /data/items.db
+    secrets:
+      - db_password
+    volumes:
+      - api_data:/data
+    networks:
+      - edge_public
+      - data_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  postgres:
+    image: postgres:16.4-alpine
+    restart: unless-stopped
+    env_file:
+      - ./postgres.config.env
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-app_prod}"
+      POSTGRES_USER: "${POSTGRES_USER:-app_user}"
+    secrets:
+      - db_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - data_internal
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+
+  adminer:
+    image: adminer:4.8.1
+    profiles:
+      - debug
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    networks:
+      - admin_private
+      - data_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  edge_public:
+    driver: bridge
+  data_internal:
+    driver: bridge
+    internal: true
+  admin_private:
+    driver: bridge
+
+volumes:
+  pg_data:
+  api_data:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
